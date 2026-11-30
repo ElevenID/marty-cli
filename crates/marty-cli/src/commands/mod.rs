@@ -304,6 +304,7 @@ struct VerifyArgs {
 
 #[derive(Debug, Subcommand)]
 enum VerifyCommand {
+    /// Unavailable until the CLI supports application-bound Gateway verification.
     Start {
         #[arg(long)]
         policy: Option<String>,
@@ -1590,88 +1591,11 @@ async fn review(
     Ok(())
 }
 
+const MANAGED_VERIFICATION_REQUIRED: &str = "Verification requires a registered application with a managed Gateway flow. CLI verification starts are unavailable.";
+
 async fn run_verify(args: VerifyArgs, global: Option<OutputFormat>) -> Result<()> {
     match args.command {
-        VerifyCommand::Start {
-            policy,
-            trust_profile,
-            mut output,
-            dry_run: is_dry,
-        } => {
-            apply_global(&mut output.output, global);
-            let config = load_config()?;
-            let policy = if let Some(policy) = policy {
-                policy
-            } else {
-                if !std::io::stdin().is_terminal() {
-                    bail!("--policy is required in non-interactive mode");
-                }
-                let org = require_org(&config)?;
-                let data = client()?
-                    .get(&format!(
-                        "/v1/presentation-policies?organization_id={}",
-                        encode(org)
-                    ))
-                    .await?;
-                let policies = list_from(&data, &["policies"]);
-                if policies.is_empty() {
-                    bail!("No presentation policies found. Create one first.");
-                }
-                let labels = policies
-                    .iter()
-                    .map(|policy| {
-                        format!(
-                            "{} — {}",
-                            policy
-                                .get("name")
-                                .or_else(|| policy.get("id"))
-                                .map(scalar)
-                                .unwrap_or_default(),
-                            policy
-                                .get("description")
-                                .and_then(Value::as_str)
-                                .unwrap_or("(no description)")
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                let selected = Select::new()
-                    .with_prompt("Select a presentation policy:")
-                    .items(&labels)
-                    .default(0)
-                    .interact()?;
-                policies[selected]
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .context("selected presentation policy has no id")?
-                    .to_owned()
-            };
-            let body = json_object([
-                ("presentation_policy_id", Some(Value::String(policy))),
-                ("trust_profile_id", trust_profile.map(Value::String)),
-                ("organization_id", config.organization_id.map(Value::String)),
-            ]);
-            if !dry_run(is_dry, "POST /v1/flows/verify", Some(&body))? {
-                let value = client()?.post("/v1/flows/verify", &body).await?;
-                if output.output.is_json() {
-                    print_value(&value, output.output)?;
-                } else {
-                    println!(
-                        "Session: {}",
-                        value
-                            .get("id")
-                            .or_else(|| value.get("session_id"))
-                            .map(scalar)
-                            .unwrap_or_default()
-                    );
-                    if let Some(uri) = value.get("request_uri").and_then(Value::as_str) {
-                        println!("Request URI: {uri}");
-                    }
-                    if let Some(status) = value.get("status").and_then(Value::as_str) {
-                        println!("Status: {status}");
-                    }
-                }
-            }
-        }
+        VerifyCommand::Start { .. } => bail!(MANAGED_VERIFICATION_REQUIRED),
         VerifyCommand::Status {
             session_id,
             mut output,
@@ -2505,11 +2429,14 @@ async fn run_test(args: TestArgs, global: Option<OutputFormat>) -> Result<()> {
         TestCommand::E2e {
             application_template,
             credential_template,
-            policy,
+            policy: _,
             scenario,
             mut output,
             dry_run: is_dry,
         } => {
+            if matches!(scenario.as_str(), "verification" | "full") {
+                bail!(MANAGED_VERIFICATION_REQUIRED);
+            }
             apply_global(&mut output.output, global);
             let started = std::time::Instant::now();
             let mut steps = Vec::new();
@@ -2526,16 +2453,15 @@ async fn run_test(args: TestArgs, global: Option<OutputFormat>) -> Result<()> {
             let api = client()?;
             let config = load_config()?;
             let result: Result<()> = async {
-                if matches!(scenario.as_str(), "health" | "full") { step(&mut steps, "Health check", is_dry, || async { let data = api.get("/health").await?; if !matches!(data.get("status").and_then(Value::as_str), Some("healthy" | "ok")) { bail!("Unexpected health status: {}", scalar(&data["status"])); } Ok(data) }).await?; }
-                if matches!(scenario.as_str(), "issuance" | "full") {
+                if scenario == "health" { step(&mut steps, "Health check", is_dry, || async { let data = api.get("/health").await?; if !matches!(data.get("status").and_then(Value::as_str), Some("healthy" | "ok")) { bail!("Unexpected health status: {}", scalar(&data["status"])); } Ok(data) }).await?; }
+                if scenario == "issuance" {
                     let template = application_template.as_deref().context("--application-template is required for issuance scenario")?; let body = json!({"organization_id": config.organization_id, "application_template_id": template, "form_data": {}, "integration_context": {"source": "marty-cli-e2e"}});
                     let created = step(&mut steps, "Create application", is_dry, || async { Ok(api.post("/v1/me/applications", &body).await?) }).await?; let id = created.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
                     let submitted = step(&mut steps, "Submit application", is_dry, || async { Ok(api.post(&format!("/v1/me/applications/{}/submit", encode(&id)), &json!({})).await?) }).await?;
                     if submitted.get("claim_state").and_then(Value::as_str).is_some_and(|value| value.eq_ignore_ascii_case("OFFER_READY")) { step(&mut steps, "Claim credential offer", is_dry, || async { Ok(api.post(&format!("/v1/me/applications/{}/claim", encode(&id)), &json!({})).await?) }).await?; }
                 }
-                if matches!(scenario.as_str(), "verification" | "full") { let policy = policy.as_deref().context("--policy is required for verification scenario")?; let body = json_object([("presentation_policy_id", Some(json!(policy))), ("organization_id", config.organization_id.clone().map(Value::String))]); let session = step(&mut steps, "Start verification session", is_dry, || async { Ok(api.post("/v1/flows/verify", &body).await?) }).await?; let id = session.get("id").or_else(|| session.get("session_id")).and_then(Value::as_str).unwrap_or_default(); step(&mut steps, "Check session status", is_dry, || async { Ok(api.get(&format!("/v1/flows/instances/{}", encode(id))).await?) }).await?; }
-                if matches!(scenario.as_str(), "wallet-interop" | "full") { let template = credential_template.as_deref().context("--credential-template is required for wallet-interop scenario")?; let org = config.organization_id.as_deref().unwrap_or_default(); let metadata = step(&mut steps, "Fetch issuer metadata", is_dry, || async { let data = api.get(&format!("/.well-known/openid-credential-issuer/org/{org}")).await?; if data.get("credential_issuer").is_none() || data.get("credential_configurations_supported").is_none() { bail!("Issuer metadata is incomplete"); } Ok(data) }).await?; let offer = step(&mut steps, "Create credential offer", is_dry, || async { Ok(api.post("/v1/issuance", &json!({"organization_id": org, "credential_template_id": template, "claims": {"given_name": "CLI-Interop", "family_name": "Test", "date_of_birth": "1990-01-01"}})).await?) }).await?; step(&mut steps, "Validate offer structure", is_dry, || async { let uri = offer.get("credential_offer_uri").and_then(Value::as_str).context("No credential_offer_uri in issuance response")?; if !uri.contains("credential_offer=") && !uri.contains("credential_offer_uri=") { bail!("Offer URI missing credential_offer or credential_offer_uri parameter"); } Ok(json!({"offer": uri})) }).await?; if metadata.get("nonce_endpoint").is_some() { step(&mut steps, "Validate nonce endpoint", is_dry, || async { let data = api.post("/v1/issuance/nonce", &json!({})).await?; if data.get("c_nonce").is_none() { bail!("Nonce response missing c_nonce"); } Ok(data) }).await?; } }
-                if !matches!(scenario.as_str(), "health" | "issuance" | "verification" | "wallet-interop" | "full") { bail!("Unknown scenario: {scenario}"); }
+                if scenario == "wallet-interop" { let template = credential_template.as_deref().context("--credential-template is required for wallet-interop scenario")?; let org = config.organization_id.as_deref().unwrap_or_default(); let metadata = step(&mut steps, "Fetch issuer metadata", is_dry, || async { let data = api.get(&format!("/.well-known/openid-credential-issuer/org/{org}")).await?; if data.get("credential_issuer").is_none() || data.get("credential_configurations_supported").is_none() { bail!("Issuer metadata is incomplete"); } Ok(data) }).await?; let offer = step(&mut steps, "Create credential offer", is_dry, || async { Ok(api.post("/v1/issuance", &json!({"organization_id": org, "credential_template_id": template, "claims": {"given_name": "CLI-Interop", "family_name": "Test", "date_of_birth": "1990-01-01"}})).await?) }).await?; step(&mut steps, "Validate offer structure", is_dry, || async { let uri = offer.get("credential_offer_uri").and_then(Value::as_str).context("No credential_offer_uri in issuance response")?; if !uri.contains("credential_offer=") && !uri.contains("credential_offer_uri=") { bail!("Offer URI missing credential_offer or credential_offer_uri parameter"); } Ok(json!({"offer": uri})) }).await?; if metadata.get("nonce_endpoint").is_some() { step(&mut steps, "Validate nonce endpoint", is_dry, || async { let data = api.post("/v1/issuance/nonce", &json!({})).await?; if data.get("c_nonce").is_none() { bail!("Nonce response missing c_nonce"); } Ok(data) }).await?; } }
+                if !matches!(scenario.as_str(), "health" | "issuance" | "wallet-interop") { bail!("Unknown scenario: {scenario}"); }
                 Ok(())
             }.await;
             let passed = report(&steps, started, output.output)?;

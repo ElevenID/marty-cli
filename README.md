@@ -169,15 +169,15 @@ marty credentials issue \
 ## End-to-end scenarios
 
 ```bash
-# Health, applicant issuance, verification, and wallet interoperability
-marty test e2e \
-  --application-template <id> \
-  --credential-template <id> \
-  --policy <id>
-
 marty test e2e --scenario health
-marty test e2e --scenario full --dry-run
+marty test e2e --scenario issuance --application-template <id>
+marty test e2e --scenario wallet-interop --credential-template <id>
 ```
+
+Verification requires a registered application with a managed Gateway flow.
+Until the CLI supports that binding, `verify start` and the `verification` and
+`full` scenarios exit before contacting Gateway, including in dry runs.
+`full` is the default when `--scenario` is omitted.
 
 ## Self-host license install
 

@@ -62,7 +62,14 @@
     "name": "start verification",
     "config": {"organizationId": "org-1"},
     "args": ["verify", "start", "--policy", "policy-1", "--trust-profile", "trust-1", "--dry-run"],
-    "stdout_contains": ["[dry-run] POST /v1/flows/verify", "\"presentation_policy_id\": \"policy-1\"", "\"trust_profile_id\": \"trust-1\""]
+    "exit_code": 1,
+    "stderr_contains": ["managed Gateway flow"]
+  },
+  {
+    "name": "full verification dry run fails before issuance",
+    "args": ["test", "e2e", "--scenario", "full", "--dry-run"],
+    "exit_code": 1,
+    "stderr_contains": ["managed Gateway flow"]
   },
   {
     "name": "evaluate presentation",
