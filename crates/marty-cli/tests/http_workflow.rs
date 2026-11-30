@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{body_json, header, method, path, query_param},
+    matchers::{header, method, path, query_param},
 };
 
 fn command(home: &Path, api_url: &str) -> Command {
@@ -65,20 +65,6 @@ async fn real_binary_preserves_authenticated_gateway_workflow() {
         .expect(1)
         .mount(&server)
         .await;
-    Mock::given(method("POST"))
-        .and(path("/v1/flows/verify"))
-        .and(header("x-api-key", "smoke-key"))
-        .and(body_json(json!({
-            "organization_id": "org-123",
-            "presentation_policy_id": "policy-1"
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": "sess-1", "status": "pending"
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
     let login = command(home.path(), &server.uri())
         .args(["auth", "login", "--api-key", "smoke-key"])
         .output()
@@ -113,16 +99,38 @@ async fn real_binary_preserves_authenticated_gateway_workflow() {
         )[0]["id"],
         "tpl-1"
     );
-    assert_eq!(
-        run_json(
-            home.path(),
-            &server.uri(),
-            &["verify", "start", "--policy", "policy-1", "-o", "json"]
-        )["id"],
-        "sess-1"
-    );
-
     let credentials = fs::read_to_string(home.path().join(".marty/credentials.json"))
         .expect("credential persistence");
     assert!(credentials.contains("smoke-key"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unmanaged_verification_stops_before_any_gateway_request() {
+    let server = MockServer::start().await;
+    let home = TempDir::new().expect("temporary home");
+    for args in [
+        &["verify", "start"][..],
+        &["verify", "start", "--policy", "policy-1"],
+        &[
+            "test",
+            "e2e",
+            "--scenario",
+            "verification",
+            "--policy",
+            "policy-1",
+        ],
+        &["test", "e2e", "--application-template", "tpl-1"],
+    ] {
+        let output = command(home.path(), &server.uri())
+            .env("MARTY_API_KEY", "smoke-key")
+            .args(args)
+            .output()
+            .expect("CLI process");
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("managed Gateway flow"),
+            "{args:?}"
+        );
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
 }
