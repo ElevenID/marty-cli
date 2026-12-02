@@ -63,7 +63,7 @@ jobs:
             target: x86_64-apple-darwin
             artifact: darwin-x64
             executable: marty
-          - runner: macos-14
+          - runner: macos-15
             target: aarch64-apple-darwin
             artifact: darwin-arm64
             executable: marty
