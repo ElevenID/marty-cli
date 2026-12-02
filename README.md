@@ -209,6 +209,10 @@ Configuration is stored at `~/.marty/config.json`; credentials are stored at
 
 ## Development
 
+Routine PR and main-branch CI runs on Linux. The native release workflow checks
+Windows x64 and macOS arm64 behavior before packaging and verifies the actual
+release executable and inventory on all six published targets.
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

@@ -79,6 +79,15 @@ jobs:
           rustup toolchain install 1.93.0 --profile minimal --target '${{ matrix.target }}'
           rustup default 1.93.0
           cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Run the Windows and macOS native quality checks
+        if: matrix.artifact == 'win32-x64' || matrix.artifact == 'darwin-arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup component add clippy
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          python -m unittest discover -s scripts/tests
       - name: Build native CLI
         run: cargo build --package marty-cli --release --locked --target ${{ matrix.target }}
       - name: Verify minimum Linux CA prerequisite handling
