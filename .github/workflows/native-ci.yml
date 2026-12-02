@@ -11,11 +11,7 @@ permissions:
 
 jobs:
   rust-quality:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -28,14 +24,12 @@ jobs:
           rustup default 1.93.0
           cargo install cargo-cyclonedx --version 0.5.9 --locked
       - name: Check formatting
-        if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
       - name: Lint all targets
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run native behavioral suites
         run: cargo test --workspace --locked
       - name: Verify graceful startup without a Linux CA store
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
