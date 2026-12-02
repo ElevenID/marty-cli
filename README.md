@@ -70,7 +70,7 @@ After building a Linux x64 native binary, Docker can verify graceful failure
 without a CA store using the same probe as CI and the release producer:
 
 ```sh
-python scripts/check_native_ca_prerequisite.py --binary path/to/marty --expected-version 0.3.6
+python scripts/check_native_ca_prerequisite.py --binary path/to/marty --expected-version 0.3.7
 ```
 
 For package changes, also pack and install the archives into a fresh consumer,
@@ -287,10 +287,10 @@ Every successful observation must identify the exact owned draft. Other lookup
 errors fail immediately; the production absence guard is unchanged.
 
 
-This source prepares v0.3.6 with fallible native HTTP initialization and explicit
-Linux trust-store prerequisites. It retains the public setup commands from
-v0.3.5, SDK transport declarations from v0.3.4 and MIP 0.5.0. Use v0.3.6 only after its downloads
-and provenance are published and verified.
+Version 0.3.7 rejects malformed JSON in successful native API responses and
+checks managed CLI verification prerequisites before contacting the Gateway.
+It retains the native trust-store checks introduced in v0.3.6 and supports
+MIP 0.5.0. Release downloads include checksums and provenance.
 See [the SDK guide](packages/api-core/README.md) for the typed contract and its
 response-validation limits.
 
