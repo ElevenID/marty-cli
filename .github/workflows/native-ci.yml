@@ -22,7 +22,8 @@ jobs:
         run: |
           rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt
           rustup default 1.93.0
-          cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Install checksum-pinned CycloneDX
+        run: bash scripts/install-linux-ci-tool.sh cargo-cyclonedx
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Lint all targets
@@ -67,8 +68,8 @@ jobs:
         run: |
           rustup toolchain install 1.93.0 --profile minimal --component clippy --target wasm32-unknown-unknown
           rustup default 1.93.0
-          cargo install wasm-bindgen-cli --version 0.2.127 --locked
-          cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Install checksum-pinned Linux CI tools
+        run: bash scripts/install-linux-ci-tool.sh wasm-bindgen cargo-cyclonedx
       - run: npm ci
       - name: Exercise real package and Rust inventory generation
         run: python scripts/generate_release_sboms.py --targets wasm --output artifacts/source-sbom-smoke
