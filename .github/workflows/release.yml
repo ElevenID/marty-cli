@@ -43,7 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          - runner: ubuntu-26.04
             target: x86_64-unknown-linux-gnu
             artifact: linux-x64
             executable: marty
@@ -78,7 +78,13 @@ jobs:
         run: |
           rustup toolchain install 1.93.0 --profile minimal --target '${{ matrix.target }}'
           rustup default 1.93.0
-          cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Install checksum-pinned CycloneDX on Ubuntu AMD64
+        if: matrix.artifact == 'linux-x64'
+        run: bash scripts/install-linux-ci-tool.sh cargo-cyclonedx
+      - name: Build CycloneDX on other native release platforms
+        if: matrix.artifact != 'linux-x64'
+        shell: bash
+        run: cargo install cargo-cyclonedx --version 0.5.9 --locked
       - name: Run the Windows and macOS native quality checks
         if: matrix.artifact == 'win32-x64' || matrix.artifact == 'darwin-arm64'
         shell: bash
@@ -140,8 +146,8 @@ jobs:
         run: |
           rustup toolchain install 1.93.0 --profile minimal --target wasm32-unknown-unknown
           rustup default 1.93.0
-          cargo install wasm-bindgen-cli --version 0.2.127 --locked
-          cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Install checksum-pinned Linux packaging tools
+        run: bash scripts/install-linux-ci-tool.sh wasm-bindgen cargo-cyclonedx
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: native-*
