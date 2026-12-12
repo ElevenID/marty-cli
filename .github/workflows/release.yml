@@ -47,7 +47,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             artifact: linux-x64
             executable: marty
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             artifact: linux-arm64
             executable: marty
