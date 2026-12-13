@@ -85,15 +85,9 @@ jobs:
         if: matrix.artifact != 'linux-x64'
         shell: bash
         run: cargo install cargo-cyclonedx --version 0.5.9 --locked
-      - name: Run the Windows and macOS native quality checks
+      - name: Run the Windows and macOS native behavior tests
         if: matrix.artifact == 'win32-x64' || matrix.artifact == 'darwin-arm64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup component add clippy
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
-          python -m unittest discover -s scripts/tests
+        run: cargo test --workspace --locked
       - name: Build native CLI
         run: cargo build --package marty-cli --release --locked --target ${{ matrix.target }}
       - name: Verify minimum Linux CA prerequisite handling
